@@ -70,6 +70,17 @@ git clone [https://github.com/kullanici-adiniz/YMH219-ChatApp.git](https://githu
 * **Bağlı İstemci Takibi:** Sunucu ekranında bağlı kullanıcı adlarını ve bağlantı zamanlarını görüntüleme.
 * **Hata Yönetimi:** Bağlantı ve ağ hatalarını uygulamayı kapatmadan kullanıcıya bildirme.
 * **Çoklu İstemci Desteği:** Birden fazla istemcinin aynı anda bağlanıp mesajlaşabilmesi.
+* **Sohbet Geçmişi:** Sunucu mesajları ve katılma/ayrılma olaylarını JSON Lines formatında dosyaya kaydeder.
+
+### Sohbet Geçmişi
+
+Sohbet geçmişi sunucunun çalıştığı Windows kullanıcısının yerel uygulama verileri dizinine eklenir:
+
+```text
+%LOCALAPPDATA%\YMH219-ChatApp\chat-history.jsonl
+```
+
+Her satır zaman damgası, kullanıcı adı, mesaj metni ve sistem mesajı bilgisini içeren ayrı bir JSON kaydıdır. Dosyaya yazma hataları sunucu hata olayında bildirilir; sohbet bağlantısını durdurmaz.
 
 ### 🧱 Proje Yapısı
 
@@ -79,6 +90,7 @@ git clone [https://github.com/kullanici-adiniz/YMH219-ChatApp.git](https://githu
 | `Networking/ChatServer.cs` | Asenkron TCP sunucusu ve bağlı istemcilerin yönetimi. |
 | `Networking/ChatClient.cs` | Asenkron TCP istemci işlemleri. |
 | `Networking/ChatProtocol.cs` | İstemci ve sunucu arasındaki ortak JSON mesaj protokolü tanımlamaları. |
+| `Networking/ChatHistoryStore.cs` | Mesaj geçmişini asenkron olarak JSON Lines dosyasına kaydeder. |
 
 ---
 

@@ -12,14 +12,22 @@ public sealed class ChatServer : IAsyncDisposable
     private readonly object _clientTasksLock = new();
     private readonly object _registrationLock = new();
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly ChatHistoryStore _historyStore;
     private TcpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Task? _acceptTask;
+
+    public ChatServer(ChatHistoryStore? historyStore = null)
+    {
+        _historyStore = historyStore ?? new ChatHistoryStore();
+    }
 
     public event EventHandler<ChatMessageEventArgs>? MessageReceived;
     public event EventHandler<ClientConnectionEventArgs>? ClientConnected;
     public event EventHandler<ClientConnectionEventArgs>? ClientDisconnected;
     public event EventHandler<ChatServerErrorEventArgs>? ErrorOccurred;
+
+    public string HistoryFilePath => _historyStore.FilePath;
 
     public IReadOnlyCollection<ChatClientInfo> ConnectedClients
     {
@@ -180,7 +188,7 @@ public sealed class ChatServer : IAsyncDisposable
 
             var joined = new ChatMessageEventArgs(userName, $"{userName} joined the chat.", DateTimeOffset.UtcNow, true);
             await BroadcastAsync(new ChatWireMessage(ChatProtocol.System, joined.UserName, joined.Text, joined.Timestamp), cancellationToken).ConfigureAwait(false);
-            RaiseMessage(joined);
+            await PublishMessageAsync(joined).ConfigureAwait(false);
 
             while (!cancellationToken.IsCancellationRequested)
             {
@@ -205,7 +213,7 @@ public sealed class ChatServer : IAsyncDisposable
 
                 var chatMessage = new ChatMessageEventArgs(userName, text, DateTimeOffset.UtcNow, false);
                 await BroadcastAsync(new ChatWireMessage(ChatProtocol.Chat, userName, text, chatMessage.Timestamp), cancellationToken).ConfigureAwait(false);
-                RaiseMessage(chatMessage);
+                await PublishMessageAsync(chatMessage).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -237,7 +245,7 @@ public sealed class ChatServer : IAsyncDisposable
                 RaiseClientDisconnected(session.ToClientInfo());
                 var left = new ChatMessageEventArgs(session.UserName!, $"{session.UserName} left the chat.", DateTimeOffset.UtcNow, true);
                 await BroadcastAsync(new ChatWireMessage(ChatProtocol.System, left.UserName, left.Text, left.Timestamp), CancellationToken.None).ConfigureAwait(false);
-                RaiseMessage(left);
+                await PublishMessageAsync(left).ConfigureAwait(false);
             }
         }
     }
@@ -265,6 +273,20 @@ public sealed class ChatServer : IAsyncDisposable
             .Where(session => session.UserName is not null)
             .Select(session => session.SendSafelyAsync(message, cancellationToken));
         await Task.WhenAll(sends).ConfigureAwait(false);
+    }
+
+    private async Task PublishMessageAsync(ChatMessageEventArgs message)
+    {
+        try
+        {
+            await _historyStore.AppendAsync(message).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            RaiseError(exception);
+        }
+
+        RaiseMessage(message);
     }
 
     private void RaiseMessage(ChatMessageEventArgs message)
